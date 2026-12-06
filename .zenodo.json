@@ -1,0 +1,21 @@
+{
+  "title": "Rupture Nucleation and Slow-Slip Bifurcations on Finite-Width Mollified Faults",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "creators": [
+    {
+      "name": "Meade, Brendan",
+      "affiliation": "Department of Earth & Planetary Sciences, Harvard University"
+    }
+  ],
+  "description": "Analytical linear stability, finite-width fault-zone stiffness phase diagrams, closed-form Stuart-Landau slow-slip bifurcation criteria, and 1D spectral rate-and-state PDE verification for extended-width mollified faults.",
+  "access_right": "open",
+  "license": "MIT",
+  "keywords": [
+    "earthquake nucleation",
+    "slow slip",
+    "rate-and-state friction",
+    "mollified elastic dislocation theory",
+    "fault zone width"
+  ]
+}

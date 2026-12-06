@@ -4,14 +4,16 @@ Generates Figure 1 (paper/figures/figure1.pdf and figure1.png):
   (a) Two-sided non-singular real-space MEDT traction kernels vs. singular planar kernel
   (b) Mode II dimensionless spectral stiffness S_II(q; \chi) & detached slow-slip band
   (c) Exact (\Pi, \chi) cusp phase diagram for Mode II and Mode III
-  (d) Bounded-segment stability map in (W / L_{b-a}, \epsilon / L_{b-a}) showing unconditional stabilization
+  (d) Tabular bounded-segment stabilization map (\epsilon / W vs. \Pi_0) under distributed-gouge scaling
 """
 
 import os
-os.environ["MPLCONFIGDIR"] = "/tmp/mpl_cache_qsdem"
-os.makedirs("/tmp/mpl_cache_qsdem", exist_ok=True)
+import tempfile
 
-import math
+_mpl_dir = os.path.join(tempfile.gettempdir(), "mpl_cache_qsdem")
+os.environ.setdefault("MPLCONFIGDIR", _mpl_dir)
+os.makedirs(os.environ["MPLCONFIGDIR"], exist_ok=True)
+
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -19,8 +21,6 @@ import matplotlib.pyplot as plt
 
 from medt_stability import (
     K_realspace_rational,
-    M_II_exact,
-    M_III_exact,
     S_stiffness,
     cusp_constants,
     fold_curve_parametric,
@@ -92,9 +92,7 @@ def generate_figure1():
     ax.plot(q_arr, S_stiffness(q_arr, 0.0, "II"), color="0.40", lw=1.35, ls="-.", label=r"Pure MEDT ($\chi = 0$)")
     ax.plot([qc_ii], [Pi_s_ii], "*", color="#e08244", ms=9.0, mec="black", mew=0.65, zorder=5)
 
-    # Highlight detached instability band (q_b, q_c) at Pi = 0.345:
     roots_mask = np.where((q_arr > 1.2) & (S_dmg < Pi_line))[0]
-    qb_v, qc_v = float(q_arr[roots_mask[0]]), float(q_arr[roots_mask[-1]])
     ax.axhline(Pi_line, color="#c44e52", lw=1.0, ls="--", alpha=0.75)
     ax.fill_between(
         q_arr[roots_mask], S_dmg[roots_mask], Pi_line,
@@ -136,39 +134,43 @@ def generate_figure1():
     label_panel(ax, "c", "Cusp phase diagram")
     ax.legend(loc="upper left", fontsize=7.4)
 
-    # Panel (d): Bounded-segment stability map in (W / L_{b-a}, \epsilon / L_{b-a}) for Mode II
+    # Panel (d): Tabular bounded-fault stabilization under distributed-gouge scaling d_c^eff = 2 \epsilon \gamma_c:
+    #   \Pi_0 = \sigma_n \kappa_crit / (\mu' \gamma_c), aspect ratio \epsilon / W (q_m = m \pi \epsilon / W, m = 1..250).
     ax = axes[1, 1]
-    W_arr = np.linspace(0.8, 12.0, 360)
-    eps_arr = np.linspace(0.005, 2.8, 360)
-    WW, EE = np.meshgrid(W_arr, eps_arr, indexing="ij")
+    Pi0_arr = np.linspace(0.01, 0.72, 360)
+    asp_arr = np.linspace(0.004, 1.45, 360)  # \epsilon / W
+    PI0, ASP = np.meshgrid(Pi0_arr, asp_arr, indexing="ij")
+    m_vec = np.arange(1, 251, dtype=float)[None, :]  # (1, 250)
+    q_grid = np.pi * ASP[:, :, None] * m_vec[None, :, :]  # (360, 360, 250)
 
-    # On segment of width W, admissible modes have q_m = m * pi * eps / W (m = 1, 2, ...).
-    # Segment is unstable iff min_{m >= 1} S_II(q_m; chi) < eps / L_{b-a}.
     for chi_v, col, ls, lbl in [
         (0.018, "#c44e52", "-", r"Compliant core ($\chi = 0.018$)"),
-        (0.038, "#e08244", "--", r"Cusp core ($\chi = 0.038$)"),
-        (0.075, "#21578a", "-.", r"Stiff core ($\chi = 0.075$)"),
+        (chi_s_ii, "#e08244", "--", rf"Critical cusp ($\chi_* = {chi_s_ii:.3f}$)"),
+        (0.055, "#21578a", "-.", r"Stiff core ($\chi = 0.055$)"),
     ]:
-        min_S = np.full_like(WW, np.inf)
-        for m_harm in range(1, 14):
-            qm = m_harm * np.pi * EE / WW
-            min_S = np.minimum(min_S, S_stiffness(qm, chi_v, "II"))
-        diff_field = min_S - EE  # < 0 unstable, > 0 unconditionally stable
+        min_S = np.min(S_stiffness(q_grid, chi_v, "II"), axis=2)
+        diff_field = min_S - PI0  # > 0 unconditionally stable, < 0 unstable
         if chi_v < 0.02:
-            ax.contourf(WW, EE, diff_field, levels=[-10.0, 0.0], colors=["#c44e52"], alpha=0.11)
-        cs = ax.contour(WW, EE, diff_field, levels=[0.0], colors=[col], linestyles=[ls], linewidths=1.8)
-        ax.plot([], [], color=col, ls=ls, lw=1.8, label=lbl)
+            ax.contourf(PI0, ASP, diff_field, levels=[-10.0, 0.0], colors=["#c44e52"], alpha=0.11)
+            # Verify text label positions sit strictly inside their claimed stability regions!
+            i_st = int(np.argmin(np.abs(Pi0_arr - 0.19)))
+            j_st = int(np.argmin(np.abs(asp_arr - 0.86)))
+            i_un = int(np.argmin(np.abs(Pi0_arr - 0.53)))
+            j_un = int(np.argmin(np.abs(asp_arr - 0.30)))
+            assert diff_field[i_st, j_st] > 0.0 and diff_field[i_un, j_un] < 0.0
+        ax.contour(PI0, ASP, diff_field, levels=[0.0], colors=[col], linestyles=[ls], linewidths=1.75)
+        ax.plot([], [], color=col, ls=ls, lw=1.75, label=lbl)
 
-    ax.axvline(np.pi, color="0.55", lw=1.15, ls=":", label=r"Planar cutoff $W = \pi L_{b-a}$")
-    ax.text(7.6, 2.18, "Unconditionally stable\n(steady creep)", fontsize=8.3, ha="center", va="center", color="0.22")
-    ax.text(8.3, 0.42, "Unstable\n(slow slip / earthquakes)", fontsize=8.3, ha="center", va="center", color="#7a1f24")
+    ax.plot(Pi0_arr, Pi0_arr / np.pi, color="0.52", lw=1.25, ls=":", label=r"Planar $\epsilon / W = \Pi_0 / \pi$")
+    ax.text(0.19, 0.84, "Unconditionally stable\n(steady creep)", fontsize=8.1, ha="center", va="center", color="0.20")
+    ax.text(0.53, 0.28, "Unstable\n(slow slip / earthquakes)", fontsize=8.1, ha="center", va="center", color="#7a1f24")
 
-    ax.set_xlim(0.8, 12.0)
-    ax.set_ylim(0.0, 2.8)
-    ax.set_xlabel(r"Normalized fault-segment width $W / L_{b-a}$")
-    ax.set_ylabel(r"Normalized half-width $\epsilon / L_{b-a}$")
-    label_panel(ax, "d", "Bounded-fault stabilization")
-    ax.legend(loc="upper left", fontsize=7.4)
+    ax.set_xlim(0.0, 0.72)
+    ax.set_ylim(0.0, 1.45)
+    ax.set_xlabel(r"Strain-scaled friction parameter $\Pi_0 = \sigma_n\kappa_{\mathrm{crit}} / (\mu'\gamma_c)$")
+    ax.set_ylabel(r"Fault-zone aspect ratio $\epsilon / W$")
+    label_panel(ax, "d", "Tabular shear-zone stabilization")
+    ax.legend(loc="upper left", fontsize=7.2, labelspacing=0.24)
 
     pdf_path = os.path.join(FIG_DIR, "figure1.pdf")
     png_path = os.path.join(FIG_DIR, "figure1.png")

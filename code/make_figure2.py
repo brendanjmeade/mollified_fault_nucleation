@@ -2,14 +2,17 @@ r"""
 Generates Figure 2 (paper/figures/figure2.pdf and figure2.png):
   Weakly nonlinear mechanical switch: dynamic runaway vs. slow-slip limit cycles:
   (a) Closed-form cubic saturation Re(c_1) vs. harmonic dispersion ratio D_2 = K_\epsilon(2k_c) / K_\epsilon(k_c)
-  (b) Slow-slip regime selection in (D_0, D_2): runaway, standing slow slip, and migrating slow-slip waves
+  (b) Slow-slip regime selection in (D_0, D_2) for D_0 >= 1: runaway, standing slow slip, and migrating waves
   (c) Saturated slow-slip amplitude vs. supercriticality: Stuart-Landau formula vs. 1D spectral PDE
-  (d) Time-domain 1D spectral PDE comparison: subcritical blowup (D_2 = 0.55) vs. valley limit cycle (D_2 = 3.0)
+  (d) Time-domain Mode II MEDT PDE comparison: softening-slope blowup (D_2 = 0.62) vs. valley saturation (D_2 = 1.76)
 """
 
 import os
-os.environ["MPLCONFIGDIR"] = "/tmp/mpl_cache_qsdem"
-os.makedirs("/tmp/mpl_cache_qsdem", exist_ok=True)
+import tempfile
+
+_mpl_dir = os.path.join(tempfile.gettempdir(), "mpl_cache_qsdem")
+os.environ.setdefault("MPLCONFIGDIR", _mpl_dir)
+os.makedirs(os.environ["MPLCONFIGDIR"], exist_ok=True)
 
 import math
 import numpy as np
@@ -75,21 +78,18 @@ def generate_figure2():
     label_panel(ax, "a", "Nonlinear slow-slip criticality")
     ax.legend(loc="upper left", fontsize=7.6)
 
-    # Panel (b): Pattern selection in (D_0, D_2) for Dieterich Aging (b/a = 1.4 => \omega_0^2 = 0.4)
+    # Panel (b): Pattern selection in (D_0, D_2) on center-manifold-valid domain D_0 >= 1 (b/a = 1.4 => \omega_0^2 = 0.4)
     ax = axes[0, 1]
     w0sq_b = 0.40
-    d0_arr = np.linspace(0.1, 4.4, 380)
-    d2_arr = np.linspace(0.1, 4.4, 380)
+    d0_arr = np.linspace(1.0, 4.4, 360)
+    d2_arr = np.linspace(0.1, 4.4, 360)
     D0M, D2M = np.meshgrid(d0_arr, d2_arr, indexing="ij")
     C1M = re_c1_rational(w0sq_b, D2M, "aging")
     C2M = re_c2_rational(w0sq_b, D0M, "aging")
 
-    # Classify regimes:
-    #   0: Subcritical runaway (C1 <= 0 or C1 + C2 <= 0)
-    #   1: Standing slow-slip oscillations (C1 > 0 and C1 + C2 > 0 and C1 > C2)
-    #   2: Migrating slow-slip waves (C1 > 0 and C2 > C1)
+    # For D_0 >= 1, C2M >= 0 everywhere, so C1M > 0 automatically implies C1M + C2M > 0:
     regime = np.zeros_like(D0M)
-    standing = (C1M > 0.0) & ((C1M + C2M) > 0.0) & (C1M >= C2M)
+    standing = (C1M > 0.0) & (C1M >= C2M)
     traveling = (C1M > 0.0) & (C2M > C1M)
     regime[standing] = 1.0
     regime[traveling] = 2.0
@@ -100,16 +100,15 @@ def generate_figure2():
         colors=["#f6d9d9", "#dce9f5", "#d9ede0"],
         alpha=0.72,
     )
-    ax.contour(D0M, D2M, C1M, levels=[0.0], colors=["#7a1f24"], linewidths=1.5, linestyles="solid")
-    # Mask C2 - C1 = 0 contour to supercritical domain D2 >= 1:
+    ax.axhline(1.0, color="#7a1f24", lw=1.5)
     diff_c = np.where(D2M >= 1.0, C2M - C1M, np.nan)
     ax.contour(D0M, D2M, diff_c, levels=[0.0], colors=["#21578a"], linewidths=1.6, linestyles="--")
 
-    ax.text(2.25, 0.52, "Subcritical runaway\n(dynamic earthquakes)", fontsize=8.0, ha="center", va="center", color="#7a1f24")
-    ax.text(0.82, 2.85, "Standing\nslow slip", fontsize=8.2, ha="center", va="center", color="#1b4370")
-    ax.text(2.95, 2.55, "Migrating\nslow-slip waves\n(ETS)", fontsize=8.2, ha="center", va="center", color="#225b34")
+    ax.text(2.70, 0.52, "Subcritical runaway\n(dynamic earthquakes)", fontsize=8.0, ha="center", va="center", color="#7a1f24")
+    ax.text(1.42, 3.05, "Standing\nslow slip", fontsize=8.2, ha="center", va="center", color="#1b4370")
+    ax.text(3.22, 2.50, "Migrating\nslow-slip waves\n(ETS)", fontsize=8.2, ha="center", va="center", color="#225b34")
 
-    ax.set_xlim(0.1, 4.4)
+    ax.set_xlim(1.0, 4.4)
     ax.set_ylim(0.1, 4.4)
     ax.set_xlabel(r"Uniform-mode stiffness ratio $D_0 = K_0 / K_\epsilon(k_c)$")
     ax.set_ylabel(r"Second-harmonic ratio $D_2 = K_\epsilon(2k_c) / K_\epsilon(k_c)$")
@@ -146,10 +145,11 @@ def generate_figure2():
             q2 = -1.0 / (1.0 + 1j * w0_l)
             v_init = np.real(2.0 * (0.85 * A_est) * np.exp(1j * x_p))
             w_init = np.real(2.0 * (0.85 * A_est) * q2 * np.exp(1j * x_p))
-            _, vh, _ = run_1d_rate_state_pde(
+            _, vh, st_c = run_1d_rate_state_pde(
                 K_m, a=a_v, b=b_v, eta=eta_v, law=law, v0=v_init, w0_field=w_init,
                 tmax=3200.0, dt=0.025, save_stride=400,
             )
+            assert st_c == "BOUNDED"
             A_num = float(np.abs(np.fft.fft(vh[-1])[1]) / N_p)
             amps.append(2.0 * A_num)
         ax.plot(100.0 * np.array(dk_pts), amps, mk, color=col, ms=4.8, mfc="white", mew=1.25, label=lbl)
@@ -161,40 +161,45 @@ def generate_figure2():
     label_panel(ax, "c", "Slow-slip amplitude verification")
     ax.legend(loc="upper left", fontsize=7.6)
 
-    # Panel (d): True MEDT softening-slope runaway vs. MEDT stiffness-valley saturation
+    # Panel (d): True Mode II MEDT softening-slope runaway vs. stiffness-valley saturation
+    # Both share identical friction parameters (a=0.010, b=0.014, eta_d=1e-5 => kc_d=0.00399),
+    # identical 1.8% supercriticality, identical initial perturbation, and CFL-resolved dt = 0.004!
     ax = axes[1, 1]
     N_d = 64
     m_d = np.abs(np.round(np.fft.fftfreq(N_d, d=1.0 / N_d))).astype(int)
     x_d = np.linspace(0.0, 2.0 * np.pi, N_d, endpoint=False)
-    q2_d = -1.0 / (1.0 + 1j * w0_ag)
+    eta_d = 1e-5
+    kc_d = b_v - a_v - eta_d
+    w0_d = math.sqrt(kc_d / (a_v + eta_d))
+    q2_d = -1.0 / (1.0 + 1j * w0_d)
+    v_seed = np.real(2.0 * 0.035 * np.exp(1j * x_d))
+    w_seed = np.real(2.0 * 0.035 * q2_d * np.exp(1j * x_d))
 
     # 1. MEDT stiffness-valley mode (\chi = 0.018, q_fund = 2.70 => D_2 = 1.76 > 4/3): saturates smoothly!
-    S_val_1 = float(S_stiffness(2.70, 0.018, "II"))
-    Pi_val = S_val_1 / (1.0 - 0.018)
-    K_val = np.where(m_d == 0, 2.8 * kc_v, (kc_v / Pi_val) * S_stiffness(m_d * 2.70, 0.018, "II"))
-    v_init_v = np.real(2.0 * 0.03 * np.exp(1j * x_d))
-    w_init_v = np.real(2.0 * 0.03 * q2_d * np.exp(1j * x_d))
-    ts_val, vh_val, _ = run_1d_rate_state_pde(
-        K_val, a=a_v, b=b_v, eta=2e-4, law="aging", v0=v_init_v, w0_field=w_init_v,
-        tmax=900.0, dt=0.02, save_stride=5,
+    Pi_val = float(S_stiffness(2.70, 0.018, "II")) / (1.0 - 0.018)
+    K_val = np.where(m_d == 0, 2.8 * kc_d, (kc_d / Pi_val) * S_stiffness(m_d * 2.70, 0.018, "II"))
+    ts_val, vh_val, st_val = run_1d_rate_state_pde(
+        K_val, a=a_v, b=b_v, eta=eta_d, law="aging", v0=v_seed, w0_field=w_seed,
+        tmax=850.0, dt=0.004, save_stride=25,
     )
 
-    # 2. MEDT softening-slope mode (\chi = 0.002, q_fund = 1.25 => D_2 = 0.62 < 1): dynamic runaway!
-    S_sub_1 = float(S_stiffness(1.25, 0.002, "II"))
-    Pi_sub = S_sub_1 / (1.0 - 0.018)
-    K_sub = np.where(m_d == 0, 2.8 * kc_v, (kc_v / Pi_sub) * S_stiffness(m_d * 1.25, 0.002, "II"))
-    v_init_s = np.real(2.0 * 0.03 * np.exp(1j * x_d))
-    w_init_s = np.real(2.0 * 0.03 * q2_d * np.exp(1j * x_d))
-    ts_sub, vh_sub, _ = run_1d_rate_state_pde(
-        K_sub, a=a_v, b=b_v, eta=1e-5, law="aging", v0=v_init_s, w0_field=w_init_s,
-        tmax=900.0, dt=0.005, save_stride=4, blowup_cap=6.0,
+    # 2. MEDT softening-slope mode (\chi = 0.002, q_fund = 1.25 => D_2 = 0.62 < 1): physical dynamic runaway!
+    Pi_sub = float(S_stiffness(1.25, 0.002, "II")) / (1.0 - 0.018)
+    K_sub = np.where(m_d == 0, 2.8 * kc_d, (kc_d / Pi_sub) * S_stiffness(m_d * 1.25, 0.002, "II"))
+    ts_sub, vh_sub, st_sub = run_1d_rate_state_pde(
+        K_sub, a=a_v, b=b_v, eta=eta_d, law="aging", v0=v_seed, w0_field=w_seed,
+        tmax=850.0, dt=0.004, save_stride=10, blowup_cap=6.0,
     )
+    assert st_val == "BOUNDED" and st_sub == "BLOWUP"
 
-    ax.plot(ts_val, np.max(vh_val, axis=1), color="#21578a", lw=1.9, label=r"Stiffness valley ($D_2 = 1.76$)")
-    ax.plot(ts_sub, np.max(vh_sub, axis=1), color="#c44e52", lw=1.9, label=r"Softening slope ($D_2 = 0.62$)")
+    vmax_sub = np.max(vh_sub, axis=1)
+    idx_exit = np.where(vmax_sub > 2.35)[0]
+    cut_sub = int(idx_exit[0]) + 1 if len(idx_exit) > 0 else len(ts_sub)
+    ax.plot(ts_val, np.max(vh_val, axis=1), color="#21578a", lw=2.0, label=r"Stiffness valley ($D_2 = 1.76$)")
+    ax.plot(ts_sub[:cut_sub], vmax_sub[:cut_sub], color="#c44e52", lw=1.9, label=r"Softening slope ($D_2 = 0.62$)")
 
     ax.set_xlim(0.0, 850.0)
-    ax.set_ylim(0.0, 2.6)
+    ax.set_ylim(0.0, 2.2)
     ax.set_xlabel(r"Dimensionless time $\hat{t} = V_0 t / d_c$")
     ax.set_ylabel(r"Peak log slip speed $\max_x \ln(V / V_0)$")
     label_panel(ax, "d", "Slow-slip saturation vs. dynamic blowup")

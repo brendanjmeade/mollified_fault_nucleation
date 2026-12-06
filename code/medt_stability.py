@@ -230,9 +230,15 @@ def run_1d_rate_state_pde(
     """
     Integrates the dimensionless 1D periodic rate-and-state PDE:
       (a + eta e^v) v_t + b w_t = -K[e^v - 1],   w_t = g(v, w)
-    using 4th-order Runge-Kutta in Fourier space.
+    using 4th-order Runge-Kutta in Fourier space, with explicit Nyquist CFL verification.
     """
     N = len(K_modes)
+    max_lin_rate = float(np.max(K_modes)) / (a + eta)
+    if max_lin_rate * dt > 2.50:
+        raise ValueError(
+            f"Explicit RK4 linear CFL exceeded: max(K)*dt/(a+eta) = {max_lin_rate * dt:.3f} > 2.50. "
+            f"Use dt <= {2.20 / max_lin_rate:.5f}."
+        )
     v = v0.copy() if v0 is not None else np.zeros(N)
     w = w0_field.copy() if w0_field is not None else np.zeros(N)
 

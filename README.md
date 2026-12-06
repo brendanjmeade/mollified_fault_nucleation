@@ -1,6 +1,6 @@
 # Rupture Nucleation and Slow-Slip Bifurcations on Finite-Width Mollified Faults
 
-Analytical linear stability, finite-width fault-zone stiffness phase diagrams, closed-form weakly nonlinear Stuart–Landau bifurcation criteria, and 1D spectral rate-and-state PDE simulations for faults of finite half-width $\epsilon > 0$ governed by three-dimensional Mollified Elastic Dislocation Theory (MEDT).
+Analytical linear stability, finite-width fault-zone stiffness phase diagrams, closed-form weakly nonlinear Stuart–Landau bifurcation criteria (including exact full-complex cross-wave duality for arbitrary radiation damping $\tilde{\eta} \ge 0$), and CFL-resolved 1D spectral rate-and-state PDE simulations for faults of finite half-width $\epsilon > 0$ governed by three-dimensional Mollified Elastic Dislocation Theory (MEDT) coupled with internal strain-gradient fault-core elasticity.
 
 ---
 

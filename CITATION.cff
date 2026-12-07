@@ -7,6 +7,8 @@ authors:
     given-names: Brendan
     affiliation: "Department of Earth & Planetary Sciences, Harvard University"
     email: meade@fas.harvard.edu
+  - family-names: Smart
+    given-names: Someone
 date-released: "2026-12-06"
 version: "1.0.0"
 license: MIT

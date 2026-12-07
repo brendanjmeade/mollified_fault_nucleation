@@ -6,6 +6,9 @@
     {
       "name": "Meade, Brendan",
       "affiliation": "Department of Earth & Planetary Sciences, Harvard University"
+    },
+    {
+      "name": "Smart, Someone"
     }
   ],
   "description": "Analytical linear stability, finite-width fault-zone stiffness phase diagrams, closed-form Stuart-Landau slow-slip bifurcation criteria, and 1D spectral rate-and-state PDE verification for extended-width mollified faults.",
